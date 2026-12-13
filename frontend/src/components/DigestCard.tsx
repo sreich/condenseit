@@ -5,6 +5,7 @@ import { cleanSummary } from '../lib/clean-summary';
 import type { DigestItem, ScoreBreakdown } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDateOnly } from '../lib/dates';
+import { parseTakeaways, siteName } from '../lib/digest-format';
 
 /** Human-readable labels for each score signal. */
 const SIGNAL_LABELS: Record<string, string> = {
@@ -144,8 +145,11 @@ export function DigestCard({
   isStarred = false,
 }: DigestCardProps) {
   const summary = cleanSummary(item.summary);
+  const takeaways = parseTakeaways(item.key_takeaways);
+  const ListTag = takeaways.ordered ? 'ol' : 'ul';
   const metaParts: string[] = [];
-  if (item.source) metaParts.push(item.source);
+  const site = siteName(item);
+  if (site) metaParts.push(site);
   const date = formatDateOnly(item.published_at);
   if (date) metaParts.push(date);
 
@@ -304,16 +308,41 @@ export function DigestCard({
         )}
       </div>
 
-      {summary && (
-        <p
-          class={[
-            'text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-4',
-            onSelect ? 'cursor-pointer' : '',
-          ].join(' ')}
+      {(item.tldr || takeaways.points.length > 0) ? (
+        <div
+          class={onSelect ? 'cursor-pointer' : ''}
           onClick={onSelect ? () => onSelect(item) : undefined}
         >
-          {summary}
-        </p>
+          {item.tldr && (
+            <p class="text-sm font-medium text-slate-700 dark:text-slate-300 leading-snug line-clamp-2">
+              {item.tldr}
+            </p>
+          )}
+          {takeaways.points.length > 0 && (
+            <ListTag
+              class={[
+                'mt-1 pl-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed',
+                takeaways.ordered ? 'list-decimal' : 'list-disc',
+              ].join(' ')}
+            >
+              {takeaways.points.slice(0, 4).map((point, i) => (
+                <li key={i}>{point}</li>
+              ))}
+            </ListTag>
+          )}
+        </div>
+      ) : (
+        summary && (
+          <p
+            class={[
+              'text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-4',
+              onSelect ? 'cursor-pointer' : '',
+            ].join(' ')}
+            onClick={onSelect ? () => onSelect(item) : undefined}
+          >
+            {summary}
+          </p>
+        )
       )}
 
       {item.relevance_to_you && (

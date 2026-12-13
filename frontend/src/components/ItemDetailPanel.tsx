@@ -5,6 +5,7 @@ import { cleanSummary, tryParseStructuredSummary } from '../lib/clean-summary';
 import type { DigestItem } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDateOnly } from '../lib/dates';
+import { parseTakeaways, siteName } from '../lib/digest-format';
 
 interface ItemDetailPanelProps {
   item: DigestItem;
@@ -138,10 +139,13 @@ export function ItemDetailPanel({
       ? item.key_takeaways
       : jsonFallback?.key_takeaways;
 
+  const takeaways = parseTakeaways(keyTakeaways);
+  const TakeawayList = takeaways.ordered ? 'ol' : 'ul';
   const segments = parseSummary(item.summary);
   const date = formatDateOnly(item.published_at, { year: true });
   const metaParts: string[] = [];
-  if (item.source) metaParts.push(item.source);
+  const site = siteName(item);
+  if (site) metaParts.push(site);
   if (date) metaParts.push(date);
 
   const [localRating, setLocalRating] = useState<number | null>(
@@ -306,22 +310,21 @@ export function ItemDetailPanel({
           )}
 
           {/* Key Takeaways */}
-          {keyTakeaways && keyTakeaways.length > 0 && (
+          {takeaways.points.length > 0 && (
             <div class="space-y-2">
               <h2 class="text-xs font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
                 Key Takeaways
               </h2>
-              <ul class="space-y-2 pl-0 list-none">
-                {keyTakeaways.map((point, i) => (
-                  <li key={i} class="flex gap-2.5 text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                    <span
-                      class="mt-[0.45em] flex-shrink-0 w-1.5 h-1.5 rounded-full bg-teal-400 dark:bg-teal-500"
-                      aria-hidden="true"
-                    />
-                    <span>{point}</span>
-                  </li>
+              <TakeawayList
+                class={[
+                  'space-y-2 pl-5 text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed',
+                  takeaways.ordered ? 'list-decimal' : 'list-disc',
+                ].join(' ')}
+              >
+                {takeaways.points.map((point, i) => (
+                  <li key={i}>{point}</li>
                 ))}
-              </ul>
+              </TakeawayList>
             </div>
           )}
 

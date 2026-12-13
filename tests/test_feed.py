@@ -185,13 +185,52 @@ def test_feed_entry_fields(tmp_path, monkeypatch) -> None:
     content = entry.find(f"{{{_ATOM_NS}}}content")
     assert content is not None
     assert content.get("type") == "html"
-    assert "A summary of recent AI safety" in (content.text or "")
-    assert "Point one" in (content.text or "")
-    assert "AI" in (content.text or "")
+    body = content.text or ""
+    # Bullets replace the prose summary when takeaways exist.
+    assert "<ul><li>Point one</li><li>Point two</li></ul>" in body
+    assert "A summary of recent AI safety" not in body
+    assert "AI" in body
+    assert '<a href="https://example.com/ai-safety">example.com</a>' in body
+
+    # Author is the site, not the feed/query name.
+    assert entry.findtext(f"{{{_ATOM_NS}}}author/{{{_ATOM_NS}}}name") == "example.com"
 
     category = entry.find(f"{{{_ATOM_NS}}}category")
     assert category is not None
     assert category.get("term") == "AI"
+
+
+def test_feed_ordered_takeaways_and_escaping() -> None:
+    from condenseit.web.feed import _build_atom
+
+    items = [
+        {
+            "title": "How to flash",
+            "url": "https://docs.example.org/flash",
+            "summary": "ignored when takeaways exist",
+            "tldr": "Flash it in three steps.",
+            "key_takeaways": ["1. Download <fw>", "2. Flash it", "3. Reboot"],
+            "relevance_to_you": "You own this & it matters",
+            "source": "digest-bakeoff: Linux",
+        },
+        {"title": "No takeaways", "url": "", "summary": "Plain <b> summary"},
+    ]
+    row = {
+        "created_at": "2026-05-27T10:00:00+00:00",
+        "stats_json": json.dumps({"digest_items": items}),
+    }
+    root = ET.fromstring(_build_atom(row, "http://x/api/feed/atom"))
+    first, second = root.findall(f"{{{_ATOM_NS}}}entry")
+    body = first.find(f"{{{_ATOM_NS}}}content").text or ""
+    assert (
+        "<ol><li>Download &lt;fw&gt;</li><li>Flash it</li><li>Reboot</li></ol>" in body
+    )
+    assert "You own this &amp; it matters" in body
+    assert "ignored when takeaways exist" not in body
+    assert "digest-bakeoff" not in ET.tostring(first, encoding="unicode")
+    assert (second.find(f"{{{_ATOM_NS}}}content").text or "") == (
+        "<p>Plain &lt;b&gt; summary</p>"
+    )
 
 
 # ---------------------------------------------------------------------------

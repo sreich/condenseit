@@ -2,12 +2,14 @@
 
 import json
 from datetime import UTC, datetime
+from html import escape
 from typing import Any
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
+from condenseit.digest.format import parse_takeaways, site_name
 from condenseit.store.database import ContentStore
 
 register_namespace("", "http://www.w3.org/2005/Atom")
@@ -99,10 +101,11 @@ def _build_atom(
             cat = SubElement(entry, f"{{{ns}}}category")
             cat.set("term", str(item["category"]))
 
-        if item.get("source"):
+        site = site_name(url, str(item.get("source") or ""))
+        if site:
             author = SubElement(entry, f"{{{ns}}}author")
             name = SubElement(author, f"{{{ns}}}name")
-            name.text = str(item["source"])
+            name.text = site
 
         tldr = str(item.get("tldr") or "").strip()
         if tldr:
@@ -111,19 +114,30 @@ def _build_atom(
             summary.text = tldr
 
         content_parts: list[str] = []
-        full_summary = str(item.get("summary") or "").strip()
-        if full_summary:
-            content_parts.append(f"<p>{full_summary}</p>")
+        ordered, points = parse_takeaways(item.get("key_takeaways"))
+        if points:
+            tag = "ol" if ordered else "ul"
+            items_html = "".join(f"<li>{escape(p)}</li>" for p in points)
+            content_parts.append(f"<{tag}>{items_html}</{tag}>")
+        else:
+            full_summary = str(item.get("summary") or "").strip()
+            if full_summary:
+                content_parts.append(f"<p>{escape(full_summary)}</p>")
 
-        takeaways = item.get("key_takeaways")
-        if isinstance(takeaways, list) and takeaways:
-            items_html = "".join(f"<li>{t}</li>" for t in takeaways)
-            content_parts.append(f"<ul>{items_html}</ul>")
+        relevance = str(item.get("relevance_to_you") or "").strip()
+        if relevance:
+            content_parts.append(f"<p><em>For you:</em> {escape(relevance)}</p>")
 
         topics = item.get("topics")
         if isinstance(topics, list) and topics:
-            tags = ", ".join(str(t) for t in topics)
+            tags = ", ".join(escape(str(t)) for t in topics)
             content_parts.append(f"<p><em>Topics: {tags}</em></p>")
+
+        if url:
+            label = escape(site or url)
+            content_parts.append(
+                f'<p>Source: <a href="{escape(url, quote=True)}">{label}</a></p>'
+            )
 
         if content_parts:
             content = SubElement(entry, f"{{{ns}}}content")
