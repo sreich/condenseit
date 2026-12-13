@@ -358,6 +358,7 @@ to `0` to disable a specific signal entirely.
 |---------|---------|-------------|
 | `relevance.pin_keywords` | `[]` | Articles matching these keywords (title or lead text; case-insensitive substring, `*` wildcard) are guaranteed a digest slot |
 | `relevance.max_pinned_per_digest` | `3` | Cap on pinned articles per digest (best-ranked first); pinned articles bypass category caps |
+| `relevance.source_priority_boost` | `0.0` | Score added per priority level above Normal (source priority 1 = +1x, 3 = -1x), applied per article from its feed/source's configured priority (articles collected in earlier runs of the same day are not boosted). `0` = priority ignored |
 | `relevance.min_ratings_for_learning` | `5` | Ratings needed before the engine activates |
 | `relevance.tfidf_preference_weight` | `0.35` | TF-IDF cosine similarity weight |
 | `relevance.category_preference_weight` | `0.6` | Per-category mean-rating weight |

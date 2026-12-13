@@ -126,6 +126,10 @@ class RelevanceConfig(BaseModel):
     # ``max_pinned_per_digest``. Empty list disables pinning.
     pin_keywords: list[str] = Field(default_factory=list)
     max_pinned_per_digest: int = Field(default=3, ge=0, le=50)
+    # Score added per priority level above Normal (priority 2) for articles
+    # from a source with a non-default priority: 1 = High adds +1 x boost,
+    # 3 = Low subtracts 1 x boost. 0 (default) leaves ranking unchanged.
+    source_priority_boost: float = Field(default=0.0, ge=0.0, le=10.0)
     min_ratings_for_learning: int = 5
     tfidf_preference_weight: float = 0.35
     category_preference_weight: float = 0.6

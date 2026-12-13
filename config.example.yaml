@@ -123,6 +123,8 @@ relevance:
   # as per-source keywords (case-insensitive substring, "*" wildcard).
   # pin_keywords: ["mesa", "radv", "kernel"]
   # max_pinned_per_digest: 3
+  # Score added per source-priority level above Normal (priority 2). 0 = off.
+  # source_priority_boost: 0.0
   # Minimum ratings before preference learning activates.
   min_ratings_for_learning: 5
   # Weight of the TF-IDF cosine similarity component (term-level profile).

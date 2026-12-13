@@ -151,6 +151,44 @@ def _split_pinned_articles(
     return pinned, rest
 
 
+def _note_source_priority(
+    articles: list[dict[str, Any]],
+    priority: int,
+    url_priority: dict[str, int],
+) -> list[dict[str, Any]]:
+    """Record the configured source priority per article URL; return ``articles``.
+
+    Keyed by article URL (not source title) so feeds that share a title cannot
+    override each other's priority.
+    """
+    for art in articles:
+        url = str(art.get("url", ""))
+        url_priority[url] = min(priority, url_priority.get(url, priority))
+    return articles
+
+
+def _apply_source_priority_boost(
+    articles: list[dict[str, Any]],
+    url_priority: dict[str, int],
+    boost: float,
+) -> None:
+    """Shift ``preference_score`` by ``boost`` per priority level from Normal (2).
+
+    Only articles collected in this run carry a priority; re-sorts ``articles``
+    in place (best first) when a boost is applied.
+    """
+    if boost <= 0:
+        return
+    for art in articles:
+        priority = url_priority.get(str(art.get("url", "")))
+        if priority is None or priority == 2:
+            continue
+        art["preference_score"] = art.get("preference_score", 0.0) + (
+            (2 - priority) * boost
+        )
+    articles.sort(key=lambda a: a.get("preference_score", 0.0), reverse=True)
+
+
 class DigestPipeline:
     def __init__(self, config_path: str | None = None) -> None:
         self.config: AppConfig = load_config(config_path)
@@ -248,10 +286,13 @@ class DigestPipeline:
 
         rss = RSSCollector(feeds, self.config.max_entries_per_feed)
         articles: list[dict[str, Any]] = []
+        url_priority: dict[str, int] = {}
         for _feed, items, err in rss.collect_feed_results():
             articles.extend(
                 _apply_source_rules(
-                    [a.to_dict() for a in items],
+                    _note_source_priority(
+                        [a.to_dict() for a in items], _feed.priority, url_priority
+                    ),
                     _feed.hide_keywords,
                     _feed.highlight_keywords,
                     _feed.require_keywords,
@@ -283,7 +324,7 @@ class DigestPipeline:
             ).collect_all_with_health()
             articles.extend(
                 _apply_source_rules(
-                    src_articles,
+                    _note_source_priority(src_articles, cfg.priority, url_priority),
                     cfg.hide_keywords,
                     cfg.highlight_keywords,
                     cfg.require_keywords,
@@ -297,7 +338,7 @@ class DigestPipeline:
             ).collect_all_with_health()
             articles.extend(
                 _apply_source_rules(
-                    src_articles,
+                    _note_source_priority(src_articles, cfg.priority, url_priority),
                     cfg.hide_keywords,
                     cfg.highlight_keywords,
                     cfg.require_keywords,
@@ -311,7 +352,7 @@ class DigestPipeline:
             ).collect_all_with_health()
             articles.extend(
                 _apply_source_rules(
-                    src_articles,
+                    _note_source_priority(src_articles, cfg.priority, url_priority),
                     cfg.hide_keywords,
                     cfg.highlight_keywords,
                     cfg.require_keywords,
@@ -325,7 +366,7 @@ class DigestPipeline:
             ).collect_all_with_health()
             articles.extend(
                 _apply_source_rules(
-                    src_articles,
+                    _note_source_priority(src_articles, cfg.priority, url_priority),
                     cfg.hide_keywords,
                     cfg.highlight_keywords,
                     cfg.require_keywords,
@@ -339,7 +380,7 @@ class DigestPipeline:
             ).collect_all_with_health()
             articles.extend(
                 _apply_source_rules(
-                    src_articles,
+                    _note_source_priority(src_articles, cfg.priority, url_priority),
                     cfg.hide_keywords,
                     cfg.highlight_keywords,
                     cfg.require_keywords,
@@ -414,6 +455,12 @@ class DigestPipeline:
             if art.get("_highlight_boost"):
                 art["preference_score"] = art.get("preference_score", 0.0) + 2.0
                 art["highlighted"] = True
+
+        _apply_source_priority_boost(
+            ranked,
+            url_priority,
+            self.config.relevance.source_priority_boost,
+        )
 
         # Deduplicate after ranking so the highest-scoring version of each
         # story cluster is the one that survives.
