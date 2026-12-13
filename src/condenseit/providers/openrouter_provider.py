@@ -33,6 +33,7 @@ class OpenRouterSummarizer(SummarizerProvider):
         max_summary_paragraphs: int = 5,
         digest_language: str = "en",
         detect_contentless: bool = False,
+        profile_summary: str = "",
     ) -> None:
         self.model = model
         self.api_key = api_key
@@ -41,6 +42,7 @@ class OpenRouterSummarizer(SummarizerProvider):
         self.max_summary_paragraphs = max_summary_paragraphs
         self.digest_language = digest_language
         self.detect_contentless = detect_contentless
+        self.profile_summary = profile_summary
 
     @property
     def model_name(self) -> str:
@@ -128,6 +130,7 @@ class OpenRouterSummarizer(SummarizerProvider):
                     self.max_summary_paragraphs,
                     language=language,
                     ask_content_available=self.detect_contentless,
+                    profile_summary=self.profile_summary,
                 ),
             },
         ]

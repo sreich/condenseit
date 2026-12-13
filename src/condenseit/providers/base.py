@@ -414,7 +414,7 @@ def build_chat_system_prompt(language: str = "English") -> str:
     that language.
     """
     return (
-        "You are a concise news analyst. Respond ONLY with a JSON object — "
+        "You are a concise technical news analyst. Respond ONLY with a JSON object — "
         "no markdown, no code fences, no additional text. "
         f"Write all JSON field values in {language} "
         "regardless of the article's language."
@@ -425,37 +425,76 @@ def build_chat_system_prompt(language: str = "English") -> str:
 CHAT_SYSTEM_PROMPT = build_chat_system_prompt("English")
 
 
+_MAX_PROFILE_CHARS = 600
+
+
+def _compact_profile(profile_summary: str) -> str:
+    """Collapse whitespace and cap the reader profile so it cannot swamp the prompt."""
+    compact = " ".join((profile_summary or "").split())
+    if len(compact) > _MAX_PROFILE_CHARS:
+        compact = compact[:_MAX_PROFILE_CHARS].rstrip() + "..."
+    return compact
+
+
 def build_chat_user_prompt(
     title: str,
     content: str,
     max_key_takeaways: int = 5,
     max_summary_paragraphs: int = 5,
     language: str = "English",
+    profile_summary: str = "",
     ask_content_available: bool = False,
 ) -> str:
     """Build the per-article user prompt for chat-completions providers.
 
     ``language`` is a human-readable language name such as ``"English"`` or
-    ``"French"``. ``ask_content_available`` adds the ``content_available``
-    schema field; the default prompt is unchanged without it.
+    ``"French"``. ``profile_summary`` is the reader's free-text profile; when
+    set it is injected so ``relevance_to_you`` can say why the article matters
+    to that reader. ``ask_content_available`` adds the ``content_available``
+    schema field; without it the prompt is unchanged.
     """
     takeaway_placeholders = ", ".join(
         f'"<takeaway {i + 1}>"' for i in range(max_key_takeaways)
     )
     para_word = "paragraph" if max_summary_paragraphs == 1 else "paragraphs"
+    profile = _compact_profile(profile_summary)
+    if profile:
+        reader_block = f"Reader profile: {profile}\n\n"
+        relevance_hint = (
+            "<one short sentence: why this matters to the reader profile above; "
+            "empty string if it is not relevant to them>"
+        )
+    else:
+        reader_block = ""
+        relevance_hint = ""
 
     return (
+        f"{reader_block}"
         "Analyze this article and respond with a JSON object "
         f"in exactly this structure. All values must be written in {language}:\n"
         f"{{\n"
-        f'  "tldr": "<one sentence in {language}: what happened and why it matters>",\n'
+        f'  "tldr": "<ONE sentence, at most 30 words: the main fact and why it matters>",\n'  # noqa: E501
         f'  "key_takeaways": [{takeaway_placeholders}],\n'
         f'  "summary": "<detailed summary in {language}, {max_summary_paragraphs} {para_word}>",\n'  # noqa: E501
         f'  "topics": ["<topic-1>", "<topic-2>", "<topic-3>"],\n'
         f'  "entities": ["<person-org-product-1>", "<entity-2>"],\n'
-        f'  "novelty": <integer 1-5: how surprising or novel vs mainstream coverage>'
+        f'  "novelty": <integer 1-5: how surprising or novel vs mainstream coverage>,\n'
+        f'  "relevance_to_you": "{relevance_hint}"'
         + (",\n" + CONTENT_AVAILABLE_SCHEMA_LINE if ask_content_available else "\n")
         + f"}}\n\n"
+        "Rules:\n"
+        "- Be concrete and technical. Keep the exact version numbers, "
+        "performance figures (for example +12%), CVE IDs, affected hardware, "
+        "drivers and packages, and release highlights that the article states. "
+        "Never replace a number or name with a vague word.\n"
+        "- Each key takeaway is one short bullet (at most 25 words) holding one "
+        "specific fact. Only if the article is a step-by-step procedure, start "
+        'each takeaway with its step number ("1. ", "2. ", ...).\n'
+        "- Use only facts stated in the article; do not invent versions, "
+        "numbers or IDs. Omit a detail rather than guess.\n"
+        "- The text may contain unrelated headlines or page boilerplate; "
+        "summarize only the story named in the title.\n"
+        "- Output the JSON object only.\n\n"
         f"Title: {title}\n"
         f"Content: {content}"
     )

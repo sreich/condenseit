@@ -56,6 +56,7 @@ def _build_cloud_provider(
             max_key_takeaways=config.max_key_takeaways,
             max_summary_paragraphs=config.max_summary_paragraphs,
             digest_language=config.digest_language,
+            profile_summary=config.relevance.profile_summary,
             max_tokens=config.llm.openai_max_tokens,
             temperature=config.llm.openai_temperature,
             extra_body=config.llm.openai_extra_body,
@@ -91,6 +92,7 @@ def _build_cloud_provider(
             max_summary_paragraphs=config.max_summary_paragraphs,
             digest_language=config.digest_language,
             detect_contentless=config.drop_contentless,
+            profile_summary=config.relevance.profile_summary,
         )
 
     raise ValueError(f"Unknown llm.fallback_provider: {target}")

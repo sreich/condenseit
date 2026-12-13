@@ -50,6 +50,7 @@ class OpenAISummarizer(SummarizerProvider):
         max_key_takeaways: int = 5,
         max_summary_paragraphs: int = 5,
         digest_language: str = "en",
+        profile_summary: str = "",
         max_tokens: int = 1400,
         temperature: float = 0.3,
         extra_body: dict[str, Any] | None = None,
@@ -63,6 +64,7 @@ class OpenAISummarizer(SummarizerProvider):
         self.max_key_takeaways = max_key_takeaways
         self.max_summary_paragraphs = max_summary_paragraphs
         self.digest_language = digest_language
+        self.profile_summary = profile_summary
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.extra_body = dict(extra_body or {})
@@ -164,6 +166,7 @@ class OpenAISummarizer(SummarizerProvider):
                     self.max_summary_paragraphs,
                     language=language,
                     ask_content_available=self.detect_contentless,
+                    profile_summary=self.profile_summary,
                 ),
             },
         ]
