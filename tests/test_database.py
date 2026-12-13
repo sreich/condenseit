@@ -64,6 +64,9 @@ def test_digest_item_urls_since_skips_dry_runs_and_old_digests(tmp_path: Path) -
     store.save_digest("m", "h", json.dumps({**items("https://a/1", "https://a/2")}))
     store.save_digest("m", "h", json.dumps({**items("https://a/dry"), "dry_run": True}))
     store.save_digest("m", "h", "not json")
+    store.save_digest(
+        "m", "h", json.dumps({**items("https://a/weekly"), "weekly_review": "2026-W01"})
+    )
     old = store.save_digest("m", "h", json.dumps(items("https://a/old")))
     store.db.execute(
         "UPDATE digests SET created_at = ? WHERE id = ?",

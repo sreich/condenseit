@@ -368,7 +368,11 @@ class ContentStore:
         return int(self.db.execute("SELECT last_insert_rowid()").fetchone()[0])
 
     def digest_item_urls_since(self, cutoff: datetime) -> set[str]:
-        """URLs of items in non-dry-run digests created at or after ``cutoff``."""
+        """URLs of items in real daily digests created at or after ``cutoff``.
+
+        Dry runs and weekly-review rows (``stats_json`` has ``weekly_review``)
+        are skipped.
+        """
         urls: set[str] = set()
         rows = self.db.query(
             "SELECT stats_json FROM digests WHERE created_at >= ?",
@@ -379,7 +383,11 @@ class ContentStore:
                 stats = json.loads(row["stats_json"] or "{}")
             except json.JSONDecodeError:
                 continue
-            if not isinstance(stats, dict) or stats.get("dry_run"):
+            if (
+                not isinstance(stats, dict)
+                or stats.get("dry_run")
+                or stats.get("weekly_review")
+            ):
                 continue
             for item in stats.get("digest_items") or []:
                 url = item.get("url") if isinstance(item, dict) else None
