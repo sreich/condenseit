@@ -121,3 +121,22 @@ def test_run_command_survives_skipped_run(
     result = CliRunner().invoke(cli, ["run", "--config", str(config_path)])
     assert result.exit_code == 0, result.output
     assert "Digest complete" in result.output
+
+
+def test_dry_run_saves_no_digest_row_and_no_output_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stats, digests = _run_with_earlier_digest(monkeypatch, tmp_path, None, [0, 1])
+    assert stats["dry_run"] is True
+    assert digests == 1  # only the seeded digest
+    assert list((tmp_path / "data").rglob("latest.*")) == []
+    assert list((tmp_path / "data").rglob("digest_*.md")) == []
+
+
+def test_execute_digest_dry_run_reports_no_digest_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _run_with_earlier_digest(monkeypatch, tmp_path, None, [0, 1])
+    result = execute_digest(str(tmp_path / "config.yaml"), dry_run=True)
+    assert result["digest_id"] is None
+    assert result["post"]["deploy"]["reason"] == "dry run"

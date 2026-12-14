@@ -56,7 +56,8 @@ def execute_digest(
             else:
                 post = pipeline.post_run(skip_deploy=skip_deploy)
 
-            latest = pipeline.store.latest_digest()
+            # A dry run saves no digest row, so "latest" would be an older one.
+            latest = None if dry_run else pipeline.store.latest_digest()
             digest_id = latest["id"] if latest else None
         logger.info("Digest run finished (id=%s)", digest_id)
         return {"stats": stats, "post": post, "digest_id": digest_id}

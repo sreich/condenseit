@@ -696,16 +696,18 @@ class DigestPipeline:
             "empty_summaries": empty_summaries,
             "feed_text_used": rss.feed_text_used,
         }
+        if dry_run:
+            logger.info("Dry run: digest not saved, latest.* not overwritten")
+            return self.stats
         self._save_outputs()
         digest_id = self.store.save_digest(
             self.digest_md,
             self.digest_html,
             json.dumps(self.stats),
         )
-        if not dry_run:
-            self.store.attach_spending_to_digest(self.digest_run_id, digest_id)
-            self.stats["cost_usd"] = self.store.sum_spending_for_digest(digest_id)
-            self.store.update_digest_stats(digest_id, json.dumps(self.stats))
+        self.store.attach_spending_to_digest(self.digest_run_id, digest_id)
+        self.stats["cost_usd"] = self.store.sum_spending_for_digest(digest_id)
+        self.store.update_digest_stats(digest_id, json.dumps(self.stats))
         logger.info("Digest complete in %s", self.stats["processing_time"])
         return self.stats
 
