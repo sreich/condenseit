@@ -24,6 +24,12 @@ from condenseit.collectors.rss import RSSCollector
 from condenseit.collectors.website import check_website_changes_with_health
 from condenseit.collectors.youtube import YouTubeCollector
 from condenseit.config import AppConfig, load_config, resolve_output_path
+from condenseit.digest.deals import (
+    DEALS_CATEGORY,
+    build_deal_entries,
+    category_sort_key,
+    split_waitlist_articles,
+)
 from condenseit.learning.embeddings import (
     build_embedding_provider,
     cosine_similarity,
@@ -446,6 +452,15 @@ class DigestPipeline:
             articles = fresh
 
         articles = self._filter_by_age(articles)
+        # Waitlist price notifications are a section of their own: they skip
+        # ranking, keyword penalties, the digest caps and the summarizer. Only
+        # the exact-URL read check applies, since "X and 3 more" titles would
+        # fuzzy-match each other.
+        deal_articles, articles = split_waitlist_articles(articles)
+        if deal_articles:
+            read_urls = self.store.get_read_urls()
+            deal_articles = [a for a in deal_articles if a.get("url") not in read_urls]
+        deal_entries = build_deal_entries(deal_articles)
         articles = self._filter_read(articles)
         articles = self._filter_by_language(articles)
         articles = self._filter_by_excluded_keywords(articles)
@@ -574,7 +589,7 @@ class DigestPipeline:
         )
 
         if self.config.same_day_runs == "incremental" and not (
-            ranked or videos or changes
+            ranked or videos or changes or deal_entries
         ):
             logger.info("Nothing new since last digest; not saving an empty digest")
             self.stats = {
@@ -676,13 +691,17 @@ class DigestPipeline:
                 else:
                     categorized.setdefault(category, []).append(entry)
 
+            if deal_entries:
+                categorized[DEALS_CATEGORY] = deal_entries
             self.digest_md = self.summarizer.generate_digest(
                 categorized,
                 changes,
                 video_summaries or None,
             )
         else:
-            self.digest_md = self._dry_run_markdown(ranked, changes, len(videos))
+            self.digest_md = self._dry_run_markdown(
+                ranked, changes, len(videos), deal_entries
+            )
 
         self.digest_html = markdown.markdown(
             self.digest_md,
@@ -690,7 +709,9 @@ class DigestPipeline:
         )
         elapsed = time.time() - start
         if dry_run:
-            digest_items = self._digest_items_dry_run(ranked, video_urls, changes)
+            digest_items = self._digest_items_dry_run(
+                ranked, video_urls, changes, deal_entries
+            )
         else:
             digest_items = self._build_digest_items_ordered(
                 categorized,
@@ -702,6 +723,7 @@ class DigestPipeline:
             "articles_count": len(ranked),
             "videos_count": len(videos),
             "changes_count": len(changes),
+            "deals_count": len(deal_entries),
             "processing_time": f"{elapsed:.0f}s",
             "model": self.summarizer.model_name,
             "dry_run": dry_run,
@@ -1068,7 +1090,7 @@ class DigestPipeline:
         """Flatten digest entries for the web UI (same order as markdown)."""
         out: list[dict[str, Any]] = []
         n = 0
-        for cat in sorted(categorized.keys()):
+        for cat in sorted(categorized.keys(), key=category_sort_key):
             for e in categorized[cat]:
                 row = {**e, "id": n}
                 n += 1
@@ -1101,6 +1123,7 @@ class DigestPipeline:
         ranked: list[dict[str, Any]],
         video_urls: set[str],
         changes: list[dict[str, str]],
+        deals: list[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         for i, art in enumerate(ranked):
@@ -1125,6 +1148,8 @@ class DigestPipeline:
                     "image_url": art.get("image_url"),
                 },
             )
+        for deal in deals or []:
+            items.append({**deal, "id": len(items)})
         base = len(items)
         for j, c in enumerate(changes):
             status = str(c.get("status", "update"))
@@ -1149,6 +1174,7 @@ class DigestPipeline:
         articles: list[dict[str, str]],
         changes: list[dict[str, str]],
         video_count: int,
+        deals: list[dict[str, Any]] | None = None,
     ) -> str:
         lines = [
             f"# CondenseIt Dry Run — {datetime.now(UTC).isoformat()}",
@@ -1161,6 +1187,8 @@ class DigestPipeline:
             lines.append(
                 f"- [{art['title']}]({art['url']}) — {art['category']} ({score})",
             )
+        for deal in deals or []:
+            lines.append(f"- [{deal['title']}]({deal['url']}) — {deal['tldr']}")
         if changes:
             lines.append("\n## Website changes\n")
             for c in changes:

@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from condenseit.digest.deals import category_sort_key
+
 _STEP_PREFIX_RE = re.compile(r"^\s*(?:step\s+)?\d+\s*[.):]\s+", re.IGNORECASE)
 _BULLET_PREFIX_RE = re.compile(r"^\s*[-*\u2022]\s+")
 
@@ -63,7 +65,7 @@ def build_digest_markdown(
         sources.append((title, url, site))
         return len(sources)
 
-    for category in sorted(categorized.keys()):
+    for category in sorted(categorized.keys(), key=category_sort_key):
         items = categorized[category]
         if not items:
             continue

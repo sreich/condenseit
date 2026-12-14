@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from condenseit.digest.deals import DEALS_CATEGORY
 from condenseit.store.database import ContentStore
 
 logger = logging.getLogger(__name__)
@@ -330,6 +331,10 @@ class PreferenceEngine:
                 " JOIN articles a ON a.url = r.url",
             ),
         )
+
+        # Price notifications say nothing about topic taste; learning from them
+        # would teach game titles and shop names.
+        rows = [r for r in rows if r.get("category") != DEALS_CATEGORY]
 
         now = datetime.now(UTC)
         lam = math.log(2) / self.decay_half_life_days
@@ -868,6 +873,8 @@ class PreferenceEngine:
             liked: bool,
         ) -> None:
             for row in rows:
+                if row.get("category") == DEALS_CATEGORY:
+                    continue
                 decay = _time_decay(str(row.get(ts_key) or ""), now, lam)
                 blob = f"{row.get('title', '')} {row.get('content', '')}"
                 terms = _tokenize(blob)

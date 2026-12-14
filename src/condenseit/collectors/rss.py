@@ -16,6 +16,7 @@ import trafilatura
 from condenseit.collectors.feed_dates import parse_feed_entry_date
 from condenseit.collectors.health import collect_with_health
 from condenseit.config import FeedConfig
+from condenseit.digest.deals import is_waitlist_notification
 from condenseit.fetch_headers import digest_fetch_headers
 from condenseit.store.database import ContentStore
 
@@ -231,6 +232,10 @@ class RSSCollector:
         long enough, the page is not fetched and the image comes from the
         entry's media fields.
         """
+        if is_waitlist_notification(url):
+            # Login-gated page that only repeats the feed; the deals parser
+            # needs the feed's own HTML untouched.
+            return self._feed_summary(entry), None
         feed_text = self._preferred_feed_text(entry)
         if feed_text is not None:
             self.feed_text_used += 1
