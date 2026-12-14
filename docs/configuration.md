@@ -265,6 +265,14 @@ The following settings can be edited live in the **Admin > Settings** page or
 set in `config.yaml`:
 
 - `max_articles_per_digest` (default `50`): total articles per digest run.
+- `prefer_feed_content_min_chars` (default `0` = off, range 0-100000; env
+  `CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS`, config.yaml only): for RSS feeds,
+  use the entry's own text (`content`, else `summary`, HTML stripped) when it is
+  at least this many characters, and skip fetching the article page. The image
+  then comes from `media:content`, `media:thumbnail` or an image enclosure
+  instead of `og:image`. Shorter entries are scraped as before. Useful for feeds
+  that carry full text (FreshRSS share queries, GitHub `releases.atom` added as
+  plain RSS) and for sites that block scraping.
 - `max_articles_per_category` (default `5`): cap per category when balancing.
 - `max_article_age_hours` (default `36`): exclude articles older than this many
   hours. Set to `0` to disable the age gate.

@@ -1,6 +1,11 @@
 model: "llama3.2:3b"
 # Maximum articles per digest run. Override with CONDENSEIT_MAX_ARTICLES_PER_DIGEST.
 max_articles_per_digest: 50
+# Opt-in: use an RSS entry's own text (content, else summary) instead of scraping
+# the article page when it is at least this many characters after stripping HTML.
+# 0 = off (always scrape first). Range 0-100000.
+# Override with CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS.
+# prefer_feed_content_min_chars: 0
 # Language for digest output. ISO 639-1 code (e.g. "en", "fr", "de") or "source"
 # to auto-detect each article's language and summarize in that language.
 # Default "en" produces English output regardless of the article's source language.

@@ -284,7 +284,11 @@ class DigestPipeline:
         github_releases = self.sources.github_releases_for_config()
         podcasts = self.sources.podcast_sources_for_config()
 
-        rss = RSSCollector(feeds, self.config.max_entries_per_feed)
+        rss = RSSCollector(
+            feeds,
+            self.config.max_entries_per_feed,
+            self.config.prefer_feed_content_min_chars,
+        )
         articles: list[dict[str, Any]] = []
         url_priority: dict[str, int] = {}
         for _feed, items, err in rss.collect_feed_results():
@@ -690,6 +694,7 @@ class DigestPipeline:
             "digest_items": digest_items,
             "dropped_contentless": dropped_contentless,
             "empty_summaries": empty_summaries,
+            "feed_text_used": rss.feed_text_used,
         }
         self._save_outputs()
         digest_id = self.store.save_digest(

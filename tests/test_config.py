@@ -85,3 +85,17 @@ def test_feed_max_entries_from_yaml(tmp_path) -> None:
         encoding="utf-8",
     )
     assert load_config(cfg_yaml).feeds[0].max_entries == 60
+def test_prefer_feed_content_min_chars_default_and_env(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    assert AppConfig().prefer_feed_content_min_chars == 0
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("feeds: []\n")
+    monkeypatch.setenv("CONDENSEIT_CONFIG", str(config_file))
+    monkeypatch.setenv("CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS", "1000")
+    assert load_config().prefer_feed_content_min_chars == 1000
+    monkeypatch.setenv("CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS", "junk")
+    assert load_config().prefer_feed_content_min_chars == 0
+    monkeypatch.setenv("CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS", "-5")
+    assert load_config().prefer_feed_content_min_chars == 0

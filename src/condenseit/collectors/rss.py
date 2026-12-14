@@ -1,5 +1,6 @@
 """RSS and Atom feed collection."""
 
+import html
 import logging
 import re
 from dataclasses import dataclass, field
@@ -54,6 +55,40 @@ def _redirected_to_site_root(requested_url: str, final_url: str) -> bool:
     return requested.path.strip("/") != "" and final.path.strip("/") == ""
 
 
+# Markers that a feed's text is an excerpt cut off before the end of the post.
+# A bare ellipsis only counts at the very end of the text: mid-text it is
+# ordinary prose or a diff range such as ``Full Changelog: v0.24.5...v0.24.6``.
+_TEASER_TAIL_RE = re.compile(
+    r"\[\s*(?:…|\.{3})\s*\]|read more|continue reading|appeared first on"
+    r"|(?:…|\.{3})\s*$",
+    re.IGNORECASE,
+)
+_TEASER_TAIL_CHARS = 200
+
+
+def _looks_like_teaser(text: str) -> bool:
+    """True when the end of ``text`` reads like a truncated excerpt."""
+    return _TEASER_TAIL_RE.search(text[-_TEASER_TAIL_CHARS:]) is not None
+
+
+def _html_to_text(raw: str) -> str:
+    """Strip HTML markup from a feed field; plain text passes through."""
+    if "<" not in raw:
+        return html.unescape(raw).strip()
+    wrapped = f"<html><body>{raw}</body></html>"
+    extracted = trafilatura.extract(
+        wrapped,
+        include_comments=False,
+        favor_recall=True,
+    )
+    return (extracted or trafilatura.html2txt(wrapped)).strip()
+
+
+def _is_image(media: dict) -> bool:
+    """True when a feed media or enclosure entry is typed as an image."""
+    return str(media.get("type") or media.get("medium") or "").startswith("image")
+
+
 @dataclass
 class CollectedArticle:
     url: str
@@ -87,9 +122,12 @@ class RSSCollector:
         self,
         feeds: list[FeedConfig],
         max_entries_per_feed: int = DEFAULT_MAX_ENTRIES_PER_FEED,
+        prefer_feed_content_min_chars: int = 0,
     ) -> None:
         self.feeds = feeds
         self.max_entries_per_feed = max_entries_per_feed
+        self.prefer_feed_content_min_chars = prefer_feed_content_min_chars
+        self.feed_text_used = 0
         self.fetch_headers = digest_fetch_headers()
         self.client = httpx.Client(
             timeout=30.0,
@@ -123,6 +161,7 @@ class RSSCollector:
         items: list[CollectedArticle] = []
 
         limit = feed.max_entries or self.max_entries_per_feed
+        feed_text_before = self.feed_text_used
         for entry in parsed.entries[:limit]:
             link = entry.get("link")
             if not link:
@@ -143,6 +182,13 @@ class RSSCollector:
                     content_hash=ContentStore.content_hash(content),
                     image_url=image_url,
                 ),
+            )
+        if self.prefer_feed_content_min_chars > 0:
+            logger.info(
+                "feed text used %d/%d for %s",
+                self.feed_text_used - feed_text_before,
+                len(items),
+                feed.url,
             )
         return items
 
@@ -180,7 +226,15 @@ class RSSCollector:
 
         ``image_url`` is the first ``og:image`` or ``twitter:image`` found on
         the page, or ``None`` when unavailable.
+
+        When ``prefer_feed_content_min_chars`` is set and the feed's own text is
+        long enough, the page is not fetched and the image comes from the
+        entry's media fields.
         """
+        feed_text = self._preferred_feed_text(entry)
+        if feed_text is not None:
+            self.feed_text_used += 1
+            return feed_text, self._feed_image(entry)
         image_url: str | None = None
         try:
             page = self.client.get(url)
@@ -206,6 +260,44 @@ class RSSCollector:
     def _feed_summary(entry: feedparser.FeedParserDict) -> str:
         summary = entry.get("summary", "")
         return summary if isinstance(summary, str) else str(summary)
+
+    def _preferred_feed_text(self, entry: feedparser.FeedParserDict) -> str | None:
+        """Return the feed's own text as plain text when it is long enough.
+
+        Only active when ``prefer_feed_content_min_chars`` is above 0. The
+        candidate is the longer of ``entry.content[0].value`` and
+        ``entry.summary`` after HTML stripping. Returns ``None`` when that text
+        is shorter than the threshold or ends like a truncated excerpt, so the
+        caller scrapes the page as usual.
+        """
+        if self.prefer_feed_content_min_chars <= 0:
+            return None
+        summary = entry.get("summary", "")
+        raws = [summary if isinstance(summary, str) else str(summary)]
+        contents = entry.get("content")
+        if contents:
+            raws.append(str(contents[0].get("value") or ""))
+        text = max((_html_to_text(raw) for raw in raws), key=len)
+        if len(text) < self.prefer_feed_content_min_chars:
+            return None
+        if _looks_like_teaser(text):
+            return None
+        return text
+
+    @staticmethod
+    def _feed_image(entry: feedparser.FeedParserDict) -> str | None:
+        """First image URL from media_content, media_thumbnail or an enclosure."""
+        for media in entry.get("media_content") or []:
+            if media.get("url") and _is_image(media):
+                return str(media["url"])
+        for media in entry.get("media_thumbnail") or []:
+            if media.get("url"):
+                return str(media["url"])
+        for enclosure in entry.get("enclosures") or []:
+            href = enclosure.get("href") or enclosure.get("url")
+            if href and _is_image(enclosure):
+                return str(href)
+        return None
 
     @staticmethod
     def _parse_published(entry: feedparser.FeedParserDict) -> str:

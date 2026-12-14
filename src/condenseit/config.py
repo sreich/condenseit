@@ -239,6 +239,10 @@ class AppConfig(BaseModel):
     # (default). "incremental": a run skips items already published in an
     # earlier digest of the same UTC day.
     same_day_runs: Literal["cumulative", "incremental"] = "cumulative"
+    # Opt-in: when an RSS entry's own text (content, else summary) is at least
+    # this many characters after stripping HTML, use it and skip fetching the
+    # article page. 0 = off (always scrape the page first).
+    prefer_feed_content_min_chars: int = Field(default=0, ge=0, le=100000)
     # ISO 639-1 language codes; empty list means accept all languages.
     preferred_languages: list[str] = Field(default_factory=list)
     # Case-insensitive substrings; articles whose title or description contains
@@ -417,6 +421,19 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             logger.warning(
                 "Ignoring invalid CONDENSEIT_MAX_ENTRIES_PER_FEED=%r",
                 entries_cap,
+            )
+
+    prefer = os.environ.get("CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS", "").strip()
+    if prefer:
+        try:
+            prefer_value = int(prefer)
+            if prefer_value < 0:
+                raise ValueError(prefer)
+            expanded["prefer_feed_content_min_chars"] = prefer_value
+        except ValueError:
+            logger.warning(
+                "Ignoring invalid CONDENSEIT_PREFER_FEED_CONTENT_MIN_CHARS=%r",
+                prefer,
             )
 
     vps_host = os.environ.get("DIGEST_PWA_SSH_HOST", "").strip()
