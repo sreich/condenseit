@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import shutil
 import time
 import uuid
@@ -43,6 +44,20 @@ from condenseit.store.sources import SourceRegistry
 logger = logging.getLogger(__name__)
 
 _APP_CSS = Path(__file__).resolve().parent.parent / "web" / "static" / "app.css"
+
+# A number token: a digit run, optionally dotted or dashed (versions such as
+# 0.64.0, CVE-2026-1234, XSA-549, GE-Proton11-15, 7.4-rc7).
+_NUMBER_TOKEN_RE = re.compile(r"\d+(?:[.\-]\d+)*")
+
+
+def _title_numbers(title: str) -> frozenset[str]:
+    """Number tokens (versions, CVE and advisory ids, rc numbers) in a title.
+
+    Two titles that share a template but carry different numbers (``SolidCraft
+    v0.64.0`` vs ``v0.65.0``) are different stories, however similar their
+    words are, so title matching must compare these sets as well.
+    """
+    return frozenset(_NUMBER_TOKEN_RE.findall(title))
 
 
 def is_contentless_summary(result: dict[str, Any], phrases: list[str]) -> bool:
@@ -766,6 +781,9 @@ class DigestPipeline:
            story with similar but not identical headlines (e.g. "Turla Turns
            Kazuar Backdoor Into P2P Botnet" vs "Russian hackers turn Kazuar
            backdoor into modular P2P botnet").
+
+        Titles whose number tokens differ (``GE-Proton11-15`` vs
+        ``GE-Proton11-18``) are never treated as the same story.
         """
         read_urls = self.store.get_read_urls()
         read_titles = self.store.get_read_titles()
@@ -773,8 +791,8 @@ class DigestPipeline:
             return articles
 
         # Pre-compute word sets for read titles to avoid repeated work.
-        read_title_word_sets: list[frozenset[str]] = [
-            frozenset(t.split()) for t in read_titles if t
+        read_title_word_sets: list[tuple[frozenset[str], frozenset[str]]] = [
+            (frozenset(t.split()), _title_numbers(t)) for t in read_titles if t
         ]
 
         _jaccard_threshold = 0.35
@@ -801,10 +819,11 @@ class DigestPipeline:
             if len(words) < 3:
                 # Too short to fuzzy-match reliably; avoid false positives.
                 return False
+            numbers = _title_numbers(title)
             return any(
                 _jaccard(words, rws) >= _jaccard_threshold
-                for rws in read_title_word_sets
-                if len(rws) >= 3
+                for rws, rnums in read_title_word_sets
+                if len(rws) >= 3 and rnums == numbers
             )
 
         kept = [a for a in articles if not _is_read(a)]
@@ -916,7 +935,8 @@ class DigestPipeline:
 
         Pass 1 - Jaccard title similarity: skips any article whose title word
         set overlaps >= 0.35 with an already-kept article.  Titles shorter than
-        3 words are never fuzzy-matched to avoid false positives.
+        3 words are never fuzzy-matched to avoid false positives, and titles
+        whose number tokens differ (versions, CVE ids) are never merged.
 
         Pass 2 - Semantic embedding dedup (when an embedding provider is
         configured and ``semantic_dedup_enabled`` is true): embeds each
@@ -938,21 +958,22 @@ class DigestPipeline:
             return len(a & b) / len(union) if union else 0.0
 
         kept: list[dict[str, Any]] = []
-        kept_word_sets: list[frozenset[str]] = []
+        kept_word_sets: list[tuple[frozenset[str], frozenset[str]]] = []
         jaccard_dropped = 0
 
         for art in articles:
             title = str(art.get("title") or "").lower().strip()
             words = frozenset(title.split())
+            numbers = _title_numbers(title)
             if len(words) >= 3 and any(
                 _jaccard(words, existing) >= _jaccard_threshold
-                for existing in kept_word_sets
-                if len(existing) >= 3
+                for existing, existing_numbers in kept_word_sets
+                if len(existing) >= 3 and existing_numbers == numbers
             ):
                 jaccard_dropped += 1
                 continue
             kept.append(art)
-            kept_word_sets.append(words)
+            kept_word_sets.append((words, numbers))
 
         if jaccard_dropped:
             logger.info(
