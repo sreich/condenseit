@@ -364,8 +364,50 @@ class ContentStore:
             "html": html,
             "stats_json": stats_json,
         }
+        was_open = self.db.conn.in_transaction
         self.db["digests"].insert(row)
-        return int(self.db.execute("SELECT last_insert_rowid()").fetchone()[0])
+        digest_id = int(self.db.execute("SELECT last_insert_rowid()").fetchone()[0])
+        # Local diagnostics (patch 0011): a digest row once went missing although
+        # the run reported it saved. Commit whatever is still open and verify
+        # the row from a second connection, so a recurrence fails loudly.
+        still_open = self.db.conn.in_transaction
+        if still_open:
+            self.db.conn.commit()
+        logger.info(
+            "Digest row %s written (transaction open before=%s, after insert=%s)",
+            digest_id,
+            was_open,
+            still_open,
+        )
+        self.verify_digest_saved(digest_id)
+        return digest_id
+
+    def verify_digest_saved(self, digest_id: int) -> None:
+        """Raise if digest ``digest_id`` is not visible to a fresh connection."""
+        if self.db.conn.in_transaction:
+            logger.warning(
+                "Transaction open while verifying digest %s; committing",
+                digest_id,
+            )
+            self.db.conn.commit()
+        probe = sqlite3.connect(str(self.db_path), timeout=10)
+        try:
+            row = probe.execute(
+                "SELECT stats_json FROM digests WHERE id = ?",
+                [digest_id],
+            ).fetchone()
+        finally:
+            probe.close()
+        if row is None:
+            logger.error(
+                "Digest %s is NOT visible to a second connection after save "
+                "(db=%s); the row was not committed",
+                digest_id,
+                self.db_path,
+            )
+            raise RuntimeError(
+                f"digest {digest_id} was not committed to {self.db_path}",
+            )
 
     def digest_item_urls_since(self, cutoff: datetime) -> set[str]:
         """URLs of items in real daily digests created at or after ``cutoff``.
@@ -400,6 +442,9 @@ class ContentStore:
             "UPDATE digests SET stats_json = ? WHERE id = ?",
             [stats_json, digest_id],
         )
+        if self.db.conn.in_transaction:
+            self.db.conn.commit()
+        self.verify_digest_saved(digest_id)
 
     def attach_spending_to_digest(
         self,
