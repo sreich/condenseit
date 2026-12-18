@@ -5,7 +5,7 @@ import { cleanSummary } from '../lib/clean-summary';
 import type { DigestItem, ScoreBreakdown } from '../lib/types';
 import { api } from '../lib/api';
 import { formatDateOnly } from '../lib/dates';
-import { parseTakeaways, siteName } from '../lib/digest-format';
+import { parseTakeaways, siteName, sourceAnchorId } from '../lib/digest-format';
 
 /** Human-readable labels for each score signal. */
 const SIGNAL_LABELS: Record<string, string> = {
@@ -147,11 +147,9 @@ export function DigestCard({
   const summary = cleanSummary(item.summary);
   const takeaways = parseTakeaways(item.key_takeaways);
   const ListTag = takeaways.ordered ? 'ol' : 'ul';
-  const metaParts: string[] = [];
   const site = siteName(item);
-  if (site) metaParts.push(site);
   const date = formatDateOnly(item.published_at);
-  if (date) metaParts.push(date);
+  const sourceNumber = item.source_number ?? null;
 
   /** Local rating mirrors the parent map so the stars feel instant. */
   const [localRating, setLocalRating] = useState<number | null>(
@@ -288,9 +286,35 @@ export function DigestCard({
             </a>
           </h3>
 
-          {metaParts.length > 0 && (
-            <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              {metaParts.join(' · ')}
+          {(site || date || sourceNumber !== null) && (
+            <p class="mt-1 text-xs text-slate-400 dark:text-slate-500 flex flex-wrap items-center gap-x-1.5">
+              {sourceNumber !== null && (
+                <a
+                  href={`#${sourceAnchorId(sourceNumber)}`}
+                  title="Jump to this item in the Sources list"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document
+                      .getElementById(sourceAnchorId(sourceNumber))
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                  class="font-mono text-teal-600 dark:text-teal-400 hover:underline"
+                >
+                  [{sourceNumber}]
+                </a>
+              )}
+              {site && item.url && (
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-teal-600 dark:text-teal-400 hover:underline"
+                >
+                  {site}
+                </a>
+              )}
+              {site && !item.url && <span>{site}</span>}
+              {date && <span>· {date}</span>}
             </p>
           )}
         </div>

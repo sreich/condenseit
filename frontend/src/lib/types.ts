@@ -56,6 +56,8 @@ export interface DigestItem {
   relevance_to_you?: string;
   /** True when the article matched a per-source highlight keyword rule. */
   highlighted?: boolean;
+  /** `[n]` of the markdown `## Sources` list; null when the item has no URL. */
+  source_number?: number | null;
 }
 
 export interface DigestEntry {

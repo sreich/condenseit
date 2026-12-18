@@ -1087,16 +1087,31 @@ class DigestPipeline:
         video_summaries: list[dict[str, Any]],
         changes: list[dict[str, str]],
     ) -> list[dict[str, Any]]:
-        """Flatten digest entries for the web UI (same order as markdown)."""
+        """Flatten digest entries for the web UI (same order as markdown).
+
+        ``source_number`` is the ``[n]`` of the markdown ``Sources`` list: the
+        same counter as ``format.cite`` (items without a URL get no number).
+        """
         out: list[dict[str, Any]] = []
         n = 0
+        cited = 0
+
+        def next_source_number(url: str) -> int | None:
+            nonlocal cited
+            if not url:
+                return None
+            cited += 1
+            return cited
+
         for cat in sorted(categorized.keys(), key=category_sort_key):
             for e in categorized[cat]:
-                row = {**e, "id": n}
+                number = next_source_number(str(e.get("url") or "").strip())
+                row = {**e, "id": n, "source_number": number}
                 n += 1
                 out.append(row)
         for e in video_summaries:
-            row = {**e, "id": n}
+            number = next_source_number(str(e.get("url") or "").strip())
+            row = {**e, "id": n, "source_number": number}
             n += 1
             out.append(row)
         for c in changes:
@@ -1113,6 +1128,7 @@ class DigestPipeline:
                     "category": str(c.get("category", "General")),
                     "published_at": "",
                     "kind": "watch",
+                    "source_number": next_source_number(c.get("url", "")),
                 },
             )
             n += 1

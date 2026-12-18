@@ -10,6 +10,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Spinner } from '../components/Spinner';
 import { Button } from '../components/Button';
 import { formatDigestSubtitle } from '../lib/dates';
+import { siteName, sourceAnchorId, withSourceNumbers } from '../lib/digest-format';
 
 function fmtProcessingTime(raw: string): string {
   const match = raw.match(/^(\d+)s$/);
@@ -73,8 +74,9 @@ export function DigestPage({ onDigestLoaded }: DigestPageProps) {
       api.getStarredUrls().catch((): { urls: string[] } => ({ urls: [] })),
     ])
       .then(([d, { urls: fetchedReadUrls }, { urls: fetchedReadLaterUrls }, { urls: fetchedStarredUrls }]) => {
-        setDetail(d);
-        setFiltered(d?.items ?? []);
+        const numbered = d ? { ...d, items: withSourceNumbers(d.items) } : d;
+        setDetail(numbered);
+        setFiltered(numbered?.items ?? []);
         onDigestLoaded?.(d?.meta.id ?? null);
 
         // Seed ratings from server-supplied per-item ratings.
@@ -249,6 +251,8 @@ export function DigestPage({ onDigestLoaded }: DigestPageProps) {
   const { meta, items } = detail;
   const hasItems = items.length > 0;
 
+  const sourceItems = items.filter((i) => i.source_number != null && i.url);
+
   const readCount = filtered.filter((i) => readUrls.has(i.url)).length;
 
   const visibleItems = hideRead
@@ -323,6 +327,37 @@ export function DigestPage({ onDigestLoaded }: DigestPageProps) {
             </div>
           )}
         </div>
+      )}
+
+      {/* Sources list: same [n] numbering as the markdown `## Sources` */}
+      {sourceItems.length > 0 && (
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm p-4">
+          <h2 class="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Sources
+          </h2>
+          <ol class="mt-2 space-y-1 text-sm text-slate-600 dark:text-slate-400">
+            {sourceItems.map((i) => (
+              <li
+                key={i.source_number}
+                id={sourceAnchorId(i.source_number as number)}
+                class="scroll-mt-24"
+              >
+                <span class="font-mono text-slate-400 dark:text-slate-500">
+                  {i.source_number}.
+                </span>{' '}
+                <a
+                  href={i.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-teal-600 dark:text-teal-400 hover:underline"
+                >
+                  {i.title || 'Untitled'}
+                </a>
+                {siteName(i) && ` — ${siteName(i)}`}
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
 
       {/* Item detail panel (slide-over) */}

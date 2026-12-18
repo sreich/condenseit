@@ -39,3 +39,21 @@ export function parseTakeaways(
     points: points.map((p) => p.replace(re, '').trim()).filter(Boolean),
   };
 }
+
+/**
+ * Fill `source_number` for digests stored before the backend wrote it. Same
+ * rule as `format.cite`: items in stored order, one number per item with a URL.
+ */
+export function withSourceNumbers(items: DigestItem[]): DigestItem[] {
+  if (items.some((i) => i.source_number !== undefined)) return items;
+  let n = 0;
+  return items.map((i) => ({
+    ...i,
+    source_number: i.url?.trim() ? ++n : null,
+  }));
+}
+
+/** DOM id of a Sources-list entry, the target of the card's `[n]` link. */
+export function sourceAnchorId(n: number): string {
+  return `source-${n}`;
+}
